@@ -1,0 +1,220 @@
+[
+  {
+    "id": "1",
+    "name": "Customer Onboarding",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Webhook Trigger",
+        "type": "n8n-nodes-base.webhook",
+        "position": [250, 300],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "new-customer"
+        }
+      },
+      {
+        "id": "2",
+        "name": "Validate Email",
+        "type": "n8n-nodes-base.function",
+        "position": [450, 300],
+        "parameters": {
+          "functionCode": "const email = items[0].json.email;\nif (!email.includes('@')) throw new Error('Invalid email');\nreturn items;"
+        }
+      },
+      {
+        "id": "3",
+        "name": "Create User in DB",
+        "type": "n8n-nodes-base.postgres",
+        "position": [650, 300],
+        "parameters": {
+          "operation": "insert",
+          "table": "users",
+          "columns": "email, name, created_at"
+        }
+      },
+      {
+        "id": "4",
+        "name": "Send Welcome Email",
+        "type": "n8n-nodes-base.emailSend",
+        "position": [850, 200],
+        "parameters": {
+          "fromEmail": "hello@acme.com",
+          "toEmail": "={{ $json.email }}",
+          "subject": "Welcome to Acme!",
+          "text": "Hi {{ $json.name }}, your account is ready."
+        }
+      },
+      {
+        "id": "5",
+        "name": "Notify Sales in Slack",
+        "type": "n8n-nodes-base.slack",
+        "position": [850, 400],
+        "parameters": {
+          "channel": "#new-customers",
+          "text": "New signup: {{ $json.email }}"
+        }
+      }
+    ],
+    "connections": {
+      "Webhook Trigger": { "main": [[{ "node": "Validate Email", "type": "main", "index": 0 }]] },
+      "Validate Email": { "main": [[{ "node": "Create User in DB", "type": "main", "index": 0 }]] },
+      "Create User in DB": { "main": [[{ "node": "Send Welcome Email", "type": "main", "index": 0 }, { "node": "Notify Sales in Slack", "type": "main", "index": 0 }]] }
+    },
+    "active": true,
+    "settings": {}
+  },
+  {
+    "id": "2",
+    "name": "Daily Sales Report",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Cron Trigger",
+        "type": "n8n-nodes-base.cron",
+        "position": [250, 300],
+        "parameters": {
+          "triggerTimes": { "item": [{ "hour": 8, "minute": 0 }] }
+        }
+      },
+      {
+        "id": "2",
+        "name": "Fetch Orders",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [450, 300],
+        "parameters": {
+          "url": "https://api.acme.com/orders?date=today",
+          "method": "GET",
+          "authentication": "headerAuth"
+        }
+      },
+      {
+        "id": "3",
+        "name": "Calculate Totals",
+        "type": "n8n-nodes-base.function",
+        "position": [650, 300],
+        "parameters": {
+          "functionCode": "const orders = items;\nconst total = orders.reduce((sum, o) => sum + o.json.amount, 0);\nreturn [{ json: { total, count: orders.length } }];"
+        }
+      },
+      {
+        "id": "4",
+        "name": "Format Report",
+        "type": "n8n-nodes-base.function",
+        "position": [850, 300],
+        "parameters": {
+          "functionCode": "return [{ json: { report: `Daily Sales: $${items[0].json.total} from ${items[0].json.count} orders` } }];"
+        }
+      },
+      {
+        "id": "5",
+        "name": "Send to Slack",
+        "type": "n8n-nodes-base.slack",
+        "position": [1050, 300],
+        "parameters": {
+          "channel": "#sales",
+          "text": "={{ $json.report }}"
+        }
+      },
+      {
+        "id": "6",
+        "name": "Save to Google Sheet",
+        "type": "n8n-nodes-base.googleSheets",
+        "position": [1050, 500],
+        "parameters": {
+          "operation": "append",
+          "sheetId": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+          "range": "A:C"
+        }
+      }
+    ],
+    "connections": {
+      "Cron Trigger": { "main": [[{ "node": "Fetch Orders", "type": "main", "index": 0 }]] },
+      "Fetch Orders": { "main": [[{ "node": "Calculate Totals", "type": "main", "index": 0 }]] },
+      "Calculate Totals": { "main": [[{ "node": "Format Report", "type": "main", "index": 0 }]] },
+      "Format Report": { "main": [[{ "node": "Send to Slack", "type": "main", "index": 0 }, { "node": "Save to Google Sheet", "type": "main", "index": 0 }]] }
+    },
+    "active": true,
+    "settings": {}
+  },
+  {
+    "id": "3",
+    "name": "GitHub Issue Triage",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "GitHub Trigger",
+        "type": "n8n-nodes-base.githubTrigger",
+        "position": [250, 300],
+        "parameters": {
+          "owner": "acme",
+          "repository": "api",
+          "events": ["issues"]
+        }
+      },
+      {
+        "id": "2",
+        "name": "Check Labels",
+        "type": "n8n-nodes-base.if",
+        "position": [450, 300],
+        "parameters": {
+          "conditions": {
+            "string": [{ "value1": "={{ $json.action }}", "value2": "opened", "operation": "equal" }]
+          }
+        }
+      },
+      {
+        "id": "3",
+        "name": "Classify Priority",
+        "type": "n8n-nodes-base.function",
+        "position": [650, 200],
+        "parameters": {
+          "functionCode": "const title = items[0].json.issue.title.toLowerCase();\nlet priority = 'low';\nif (title.includes('crash') || title.includes('down')) priority = 'critical';\nelse if (title.includes('bug')) priority = 'high';\nreturn [{ json: { ...items[0].json, priority } }];"
+        }
+      },
+      {
+        "id": "4",
+        "name": "Add Labels via API",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [850, 200],
+        "parameters": {
+          "url": "https://api.github.com/repos/acme/api/issues/{{ $json.issue.number }}/labels",
+          "method": "POST",
+          "body": { "labels": ["{{ $json.priority }}"] }
+        }
+      },
+      {
+        "id": "5",
+        "name": "Alert On-Call",
+        "type": "n8n-nodes-base.slack",
+        "position": [1050, 200],
+        "parameters": {
+          "channel": "#oncall",
+          "text": "Critical issue opened: {{ $json.issue.title }}"
+        }
+      },
+      {
+        "id": "6",
+        "name": "Log Ignored Event",
+        "type": "n8n-nodes-base.function",
+        "position": [650, 400],
+        "parameters": {
+          "functionCode": "console.log('Ignored non-open event:', items[0].json.action);\nreturn items;"
+        }
+      }
+    ],
+    "connections": {
+      "GitHub Trigger": { "main": [[{ "node": "Check Labels", "type": "main", "index": 0 }]] },
+      "Check Labels": {
+        "main": [
+          [{ "node": "Classify Priority", "type": "main", "index": 0 }],
+          [{ "node": "Log Ignored Event", "type": "main", "index": 0 }]
+        ]
+      },
+      "Classify Priority": { "main": [[{ "node": "Add Labels via API", "type": "main", "index": 0 }]] },
+      "Add Labels via API": { "main": [[{ "node": "Alert On-Call", "type": "main", "index": 0 }]] }
+    },
+    "active": true,
+    "settings": {}
+  }
+]

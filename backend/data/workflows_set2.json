@@ -1,0 +1,125 @@
+[
+  {
+    "id": "4",
+    "name": "Content Moderation Pipeline",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "position": [250, 300],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "moderate"
+        }
+      },
+      {
+        "id": "2",
+        "name": "Scan Text",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [450, 200],
+        "parameters": {
+          "url": "https://moderation-api.example.com/text",
+          "method": "POST",
+          "body": { "content": "={{ $json.text }}" }
+        }
+      },
+      {
+        "id": "3",
+        "name": "Scan Image",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [450, 400],
+        "parameters": {
+          "url": "https://moderation-api.example.com/image",
+          "method": "POST",
+          "body": { "url": "={{ $json.image_url }}" }
+        }
+      },
+      {
+        "id": "4",
+        "name": "Merge Results",
+        "type": "n8n-nodes-base.merge",
+        "position": [650, 300],
+        "parameters": {
+          "mode": "append"
+        }
+      },
+      {
+        "id": "5",
+        "name": "Check Violations",
+        "type": "n8n-nodes-base.if",
+        "position": [850, 300],
+        "parameters": {
+          "conditions": {
+            "boolean": [{ "value1": "={{ $json.flagged }}", "value2": true, "operation": "equal" }]
+          }
+        }
+      },
+      {
+        "id": "6",
+        "name": "Flag for Review",
+        "type": "n8n-nodes-base.postgres",
+        "position": [1050, 200],
+        "parameters": {
+          "operation": "insert",
+          "table": "moderation_queue",
+          "columns": "content_id, reason, severity"
+        }
+      },
+      {
+        "id": "7",
+        "name": "Auto Approve",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [1050, 400],
+        "parameters": {
+          "url": "https://api.example.com/content/{{ $json.id }}/approve",
+          "method": "POST"
+        }
+      }
+    ],
+    "connections": {
+      "Webhook": { "main": [[{ "node": "Scan Text", "type": "main", "index": 0 }, { "node": "Scan Image", "type": "main", "index": 0 }]] },
+      "Scan Text": { "main": [[{ "node": "Merge Results", "type": "main", "index": 0 }]] },
+      "Scan Image": { "main": [[{ "node": "Merge Results", "type": "main", "index": 1 }]] },
+      "Merge Results": { "main": [[{ "node": "Check Violations", "type": "main", "index": 0 }]] },
+      "Check Violations": {
+        "main": [
+          [{ "node": "Flag for Review", "type": "main", "index": 0 }],
+          [{ "node": "Auto Approve", "type": "main", "index": 0 }]
+        ]
+      }
+    },
+    "active": true,
+    "settings": {}
+  },
+  {
+    "id": "5",
+    "name": "Simple HTTP Ping",
+    "nodes": [
+      {
+        "id": "1",
+        "name": "Every 5 Minutes",
+        "type": "n8n-nodes-base.cron",
+        "position": [250, 300],
+        "parameters": {
+          "triggerTimes": { "item": [{ "mode": "everyX", "value": 5, "unit": "minutes" }] }
+        }
+      },
+      {
+        "id": "2",
+        "name": "Ping API",
+        "type": "n8n-nodes-base.httpRequest",
+        "position": [450, 300],
+        "parameters": {
+          "url": "https://api.acme.com/health",
+          "method": "GET"
+        }
+      }
+    ],
+    "connections": {
+      "Every 5 Minutes": { "main": [[{ "node": "Ping API", "type": "main", "index": 0 }]] }
+    },
+    "active": true,
+    "settings": {}
+  }
+]
