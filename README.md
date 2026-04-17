@@ -2,6 +2,8 @@
 
 A full-stack workflow management system for uploading, validating, and visualizing n8n-style workflow definitions.
 
+**Repository:** https://github.com/shreyashsingh99/automate_workflow_1
+
 ## Tech Stack
 
 | Layer | Technology |
